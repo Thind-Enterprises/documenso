@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from 'zod/v4';
 
 export const ZEnvelopeAiSummaryAttentionPointSchema = z.object({
   title: z.string().describe('A short label for the clause or term, at most 8 words.'),

@@ -1,18 +1,27 @@
 import { createHash } from 'node:crypto';
 
+import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
+import type { BetaContentBlockParam, BetaImageBlockParam } from '@anthropic-ai/sdk/resources/beta/messages';
 import { prisma } from '@documenso/prisma';
-import type { ImagePart, UserContent } from 'ai';
-import { generateObject } from 'ai';
 
 import { AppError, AppErrorCode } from '../../../../errors/app-error';
 import { type TEnvelopeAiSummaryContent, ZEnvelopeAiSummaryContentSchema } from '../../../../types/envelope-ai-summary';
 import { getFileServerSide } from '../../../../universal/upload/get-file.server';
-import { vertex } from '../../google';
+import { getAnthropicClient } from '../../anthropic';
 import { pdfToImages } from '../../pdf-to-images';
 import { pdfToText } from '../../pdf-to-text';
 import { buildSummaryUserPrompt, SYSTEM_PROMPT } from './prompt';
 
-const SUMMARY_MODEL = 'gemini-3-flash-preview';
+/**
+ * Claude Opus 5.5. Signers rely on this summary to spot risky clauses, so accuracy matters more than cost.
+ * Each summary is cached per envelope, so a document is only sent to the model once.
+ */
+const SUMMARY_MODEL = 'claude-opus-5-5';
+
+/**
+ * Covers the model's reasoning plus the JSON summary, which is usually a few thousand tokens.
+ */
+const SUMMARY_MAX_TOKENS = 16_000;
 
 /**
  * Upper bound on the document text sent to the model, roughly 30k tokens.
@@ -95,15 +104,36 @@ export const getOrCreateEnvelopeAiSummary = async ({
     items: envelope.envelopeItems,
   });
 
-  const result = await generateObject({
-    model: vertex(SUMMARY_MODEL),
+  const response = await getAnthropicClient().beta.messages.parse({
+    model: SUMMARY_MODEL,
+    max_tokens: SUMMARY_MAX_TOKENS,
     system: SYSTEM_PROMPT,
-    schema: ZEnvelopeAiSummaryContentSchema,
     messages: [{ role: 'user', content: documentContent }],
-    temperature: 0.2,
+    output_config: {
+      effort: 'medium',
+      format: betaZodOutputFormat(ZEnvelopeAiSummaryContentSchema),
+    },
+    // If a safety classifier declines the request, the API retries it on another Claude model.
+    betas: ['server-side-fallback-2026-07-01'],
+    fallbacks: 'default',
   });
 
-  const summary = ZEnvelopeAiSummaryContentSchema.parse(result.object);
+  if (response.stop_reason === 'refusal') {
+    throw new AppError(AppErrorCode.INVALID_REQUEST, {
+      message: 'This document could not be summarised.',
+    });
+  }
+
+  if (response.stop_reason === 'max_tokens' || !response.parsed_output) {
+    throw new AppError(AppErrorCode.UNKNOWN_ERROR, {
+      message: 'The AI summary could not be generated. Please try again.',
+    });
+  }
+
+  const summary = response.parsed_output;
+
+  // Record the model that actually answered, which differs from SUMMARY_MODEL when a fallback ran.
+  const model = response.model;
 
   const stored = await prisma.envelopeAiSummary.upsert({
     where: { envelopeId },
@@ -111,13 +141,13 @@ export const getOrCreateEnvelopeAiSummary = async ({
       envelopeId,
       sourceHash,
       language,
-      model: SUMMARY_MODEL,
+      model,
       summary,
     },
     update: {
       sourceHash,
       language,
-      model: SUMMARY_MODEL,
+      model,
       summary,
     },
   });
@@ -138,7 +168,11 @@ type BuildDocumentContentOptions = {
   }[];
 };
 
-const buildDocumentContent = async ({ title, language, items }: BuildDocumentContentOptions): Promise<UserContent> => {
+const buildDocumentContent = async ({
+  title,
+  language,
+  items,
+}: BuildDocumentContentOptions): Promise<BetaContentBlockParam[]> => {
   const languageName = getLanguageName(language);
 
   const files = await Promise.all(
@@ -201,17 +235,25 @@ const buildDocumentContent = async ({ title, language, items }: BuildDocumentCon
 
   const pageImages = (await Promise.all(extracted.map(async (file) => pdfToImages(file.bytes, { scale: 1.5 })))).flat();
 
+  // Images go before the instructions, which is the order Claude handles best.
   return [
+    ...pageImages.map<BetaImageBlockParam>((page) => ({
+      type: 'image',
+      source: {
+        type: 'base64',
+        media_type: 'image/jpeg',
+        data: Buffer.from(page.image).toString('base64'),
+      },
+    })),
     {
       type: 'text',
       text: buildSummaryUserPrompt({
         title,
         languageName,
-        documentText: 'The document is scanned. Its pages are attached as images after this message.',
+        documentText: 'The document is scanned. Its pages are the images above this message, in order.',
         isTruncated: false,
       }),
     },
-    ...pageImages.map<ImagePart>((page) => ({ type: 'image', image: page.image })),
   ];
 };
 

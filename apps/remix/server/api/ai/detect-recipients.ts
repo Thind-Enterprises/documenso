@@ -1,5 +1,5 @@
 import { getSession } from '@documenso/auth/server/lib/utils/get-session';
-import { IS_AI_FEATURES_CONFIGURED } from '@documenso/lib/constants/app';
+import { IS_AI_DETECTION_CONFIGURED } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { detectRecipientsFromEnvelope } from '@documenso/lib/server-only/ai/envelope/detect-recipients';
 import { getTeamById } from '@documenso/lib/server-only/team/get-team';
@@ -50,7 +50,7 @@ export const detectRecipientsRoute = new Hono<HonoEnv>().post(
         });
       }
 
-      if (!IS_AI_FEATURES_CONFIGURED()) {
+      if (!IS_AI_DETECTION_CONFIGURED()) {
         throw new AppError(AppErrorCode.INVALID_REQUEST, {
           message: 'AI features are not configured. Please contact support to enable AI features.',
         });

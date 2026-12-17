@@ -1,6 +1,6 @@
 import { formatPath } from '@documenso/lib/constants/app';
 import { ZEnvelopeAiSummaryContentSchema } from '@documenso/lib/types/envelope-ai-summary';
-import { z } from 'zod';
+import { z } from 'zod/v4';
 
 import type { TSummarizeDocumentRequest, TSummarizeDocumentResponse } from './summarize-document.types';
 
