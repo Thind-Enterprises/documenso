@@ -77,19 +77,37 @@ export const SUPPORT_EMAIL = env('NEXT_PUBLIC_SUPPORT_EMAIL') ?? 'info@corteron.
 export const USE_INTERNAL_URL_BROWSERLESS = () => env('NEXT_PUBLIC_USE_INTERNAL_URL_BROWSERLESS') === 'true';
 
 /**
- * Returns whether AI features are configured for this instance.
+ * Returns whether AI recipient and field detection is configured (Google Vertex AI / Gemini).
  *
  * Platform-aware:
  * - On the server, checks the private Vertex credentials are configured.
  * - On the client, reads the derived public flag injected via `window.__ENV__`.
  */
-export const IS_AI_FEATURES_CONFIGURED = (): boolean => {
+export const IS_AI_DETECTION_CONFIGURED = (): boolean => {
   if (typeof window === 'undefined') {
     return !!env('GOOGLE_VERTEX_PROJECT_ID') && !!env('GOOGLE_VERTEX_API_KEY');
   }
 
-  return env('NEXT_PUBLIC_AI_FEATURES_ENABLED') === 'true';
+  return env('NEXT_PUBLIC_AI_DETECTION_ENABLED') === 'true';
 };
+
+/**
+ * Returns whether the AI document summary for signers is configured (Anthropic / Claude).
+ *
+ * Platform-aware in the same way as `IS_AI_DETECTION_CONFIGURED`.
+ */
+export const IS_AI_SUMMARY_CONFIGURED = (): boolean => {
+  if (typeof window === 'undefined') {
+    return !!env('ANTHROPIC_API_KEY');
+  }
+
+  return env('NEXT_PUBLIC_AI_SUMMARY_ENABLED') === 'true';
+};
+
+/**
+ * Returns whether any AI feature is configured for this instance, which decides whether teams can turn AI on.
+ */
+export const IS_AI_FEATURES_CONFIGURED = (): boolean => IS_AI_DETECTION_CONFIGURED() || IS_AI_SUMMARY_CONFIGURED();
 
 /**
  * Temporary flag to toggle between Playwright-based and Konva-based PDF generation

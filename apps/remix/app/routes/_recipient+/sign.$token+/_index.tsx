@@ -8,7 +8,7 @@ import { readCscSadSessionFromRequest } from '@documenso/ee/server-only/signing/
 import { readCscServiceSessionFromRequest } from '@documenso/ee/server-only/signing/csc/cookies/service-session-cookie';
 import { EnvelopeRenderProvider } from '@documenso/lib/client-only/providers/envelope-render-provider';
 import { useOptionalSession } from '@documenso/lib/client-only/providers/session';
-import { IS_AI_FEATURES_CONFIGURED, IS_INSTANCE_CSC_MODE } from '@documenso/lib/constants/app';
+import { IS_AI_SUMMARY_CONFIGURED, IS_INSTANCE_CSC_MODE } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { loadRecipientBrandingByTeamId } from '@documenso/lib/server-only/branding/load-recipient-branding';
 import { getDocumentAndSenderByToken } from '@documenso/lib/server-only/document/get-document-by-token';
@@ -324,7 +324,7 @@ const handleV2Loader = async ({ params, request }: Route.LoaderArgs) => {
   }
 
   const isAiSummaryEnabled =
-    IS_AI_FEATURES_CONFIGURED() &&
+    IS_AI_SUMMARY_CONFIGURED() &&
     (await getTeamSettings({ teamId: envelope.teamId })
       .then((settings) => settings.aiFeaturesEnabled)
       .catch(() => false));

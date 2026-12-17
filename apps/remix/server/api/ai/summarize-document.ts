@@ -1,5 +1,5 @@
 import { getOptionalSession } from '@documenso/auth/server/lib/utils/get-session';
-import { IS_AI_FEATURES_CONFIGURED } from '@documenso/lib/constants/app';
+import { IS_AI_SUMMARY_CONFIGURED } from '@documenso/lib/constants/app';
 import { AppError, AppErrorCode } from '@documenso/lib/errors/app-error';
 import { getOrCreateEnvelopeAiSummary } from '@documenso/lib/server-only/ai/envelope/summarize-document';
 import { getTeamSettings } from '@documenso/lib/server-only/team/get-team-settings';
@@ -81,7 +81,7 @@ export const summarizeDocumentRoute = new Hono<HonoEnv>().post(
         });
       }
 
-      if (!IS_AI_FEATURES_CONFIGURED()) {
+      if (!IS_AI_SUMMARY_CONFIGURED()) {
         throw new AppError(AppErrorCode.INVALID_REQUEST, {
           message: 'AI features are not configured. Please contact support to enable AI features.',
         });
